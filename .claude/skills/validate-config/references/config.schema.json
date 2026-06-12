@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "udp-pipeline-config.schema.json",
+  "title": "Unified Data Product Pipeline Config",
+  "description": "Canonical schema for UDP pipeline configs. 7 required sections + optional parameters and data_quality. The config is the complete product definition: generic pipeline code executes it unchanged given only ENV and runtime parameters.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["product", "compute", "source", "query", "target", "reconciliation", "runtime"],
+  "properties": {
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "domain", "owner", "version", "description"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "snake_case; must equal target.table" },
+        "domain": { "type": "string" },
+        "owner": { "type": "string" },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "description": { "type": "string" },
+        "jira_ticket": { "type": ["string", "null"] },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine"],
+      "properties": {
+        "engine": { "enum": ["glue", "emr", "lambda", "ecs"] },
+        "glue": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "glue_version": { "type": "string" },
+            "worker_type": { "enum": ["G.1X", "G.2X", "G.4X", "G.8X", "G.025X"] },
+            "number_of_workers": { "type": "integer", "minimum": 2, "maximum": 100 },
+            "timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 2880 },
+            "max_retries": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "additional_job_arguments": { "type": "object" }
+          }
+        },
+        "emr": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deployment": { "enum": ["serverless", "ec2"] },
+            "release_label": { "type": "string" },
+            "driver_size": { "type": "string" },
+            "executor_size": { "type": "string" },
+            "max_capacity_units": { "type": "integer" }
+          }
+        },
+        "lambda": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "memory_mb": { "type": "integer", "minimum": 128, "maximum": 10240 },
+            "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 900 },
+            "ephemeral_storage_mb": { "type": "integer", "minimum": 512, "maximum": 10240 }
+          }
+        },
+        "ecs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": { "type": "integer" },
+            "memory_mb": { "type": "integer" },
+            "launch_type": { "enum": ["FARGATE", "EC2"] }
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "connection"],
+      "properties": {
+        "type": { "const": "snowflake" },
+        "connection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["account", "warehouse", "role", "auth"],
+          "properties": {
+            "account": { "type": "string", "description": "Base/logical value; env-specific via runtime.environments overlay" },
+            "warehouse": { "type": "string" },
+            "role": { "type": "string", "description": "Must be a read-only role per platform convention" },
+            "database": { "type": "string" },
+            "schema": { "type": "string" },
+            "auth": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["method", "secret_name"],
+              "properties": {
+                "method": { "const": "oauth" },
+                "secret_name": { "type": "string", "description": "AWS Secrets Manager name/ARN-pattern holding the OAuth token; never the token itself" }
+              }
+            },
+            "proxy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["host", "port"],
+              "properties": {
+                "host": { "type": "string" },
+                "port": { "type": "integer" },
+                "non_proxy_hosts": { "type": "string" }
+              }
+            },
+            "session_parameters": { "type": "object", "description": "Read-only session params, e.g. QUERY_TAG" }
+          }
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sql"],
+      "properties": {
+        "dialect": { "const": "snowflake" },
+        "sql": { "type": "string", "minLength": 1, "description": "Single read-only statement: WITH staging_* ... curated ... final SELECT. ${param} placeholders allowed. Executes entirely in Snowflake via pushdown." },
+        "description": { "type": "string" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "catalog", "database", "table", "s3_location", "write_mode", "table_properties"],
+      "properties": {
+        "type": { "const": "iceberg" },
+        "catalog": { "const": "glue_catalog" },
+        "database": { "type": "string" },
+        "table": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "s3_location": { "type": "string", "pattern": "^s3://[a-z0-9.-]+/.*/$" },
+        "write_mode": { "enum": ["overwrite", "append", "merge"] },
+        "merge_keys": { "type": "array", "items": { "type": "string" }, "description": "Required non-empty when write_mode=merge" },
+        "partition_by": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["column"],
+            "properties": {
+              "column": { "type": "string" },
+              "transform": { "type": ["string", "null"], "pattern": "^(identity|years|months|days|hours|bucket\\[\\d+\\]|truncate\\[\\d+\\])$" }
+            }
+          }
+        },
+        "table_properties": {
+          "type": "object",
+          "required": ["format-version"],
+          "properties": { "format-version": { "const": "2" } },
+          "additionalProperties": { "type": "string" }
+        },
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "columns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "iceberg_type"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "snowflake_type": { "type": "string" },
+                  "iceberg_type": { "type": "string" },
+                  "nullable": { "type": "boolean", "default": true },
+                  "description": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "snowflake_registration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "database": { "type": "string" },
+            "schema": { "type": "string" },
+            "catalog_integration": { "type": "string", "description": "Name of the Snowflake catalog integration (Glue) to register through" },
+            "external_volume": { "type": "string" }
+          }
+        }
+      }
+    },
+    "reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules"],
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "source_sql", "tolerance"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "enum": ["row_count", "sum", "distinct_count", "custom"] },
+              "column": { "type": ["string", "null"], "description": "Target column/expression for sum & distinct_count" },
+              "source_sql": { "type": "string", "description": "Standalone read-only Snowflake SELECT returning one numeric value; may use ${param}" },
+              "target_sql": { "type": ["string", "null"], "description": "Required for type=custom only: query against the Iceberg target returning one numeric value" },
+              "target_filter": { "type": ["string", "null"], "description": "Optional WHERE predicate applied to the target side; may use ${param}" },
+              "tolerance": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "value"],
+                "properties": {
+                  "type": { "enum": ["absolute", "percent"] },
+                  "value": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "data_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "severity"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "enum": ["not_null", "unique", "range", "regex", "custom"] },
+              "columns": { "type": "array", "items": { "type": "string" } },
+              "min": { "type": ["number", "string", "null"] },
+              "max": { "type": ["number", "string", "null"] },
+              "pattern": { "type": ["string", "null"], "description": "For type=regex" },
+              "sql": { "type": ["string", "null"], "description": "For type=custom: query on target returning count of violating rows" },
+              "severity": { "enum": ["error", "warn"] }
+            }
+          }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schedule": { "type": ["string", "null"], "description": "EventBridge cron(...) or rate(...); null = on-demand" },
+        "sla_minutes": { "type": ["integer", "null"] },
+        "alerting": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "on_failure": { "type": "boolean", "default": true },
+            "on_recon_fail": { "type": "boolean", "default": true },
+            "sns_topic": { "type": ["string", "null"], "description": "Logical name; env-specific via overlay" }
+          }
+        },
+        "environments": {
+          "type": "object",
+          "description": "env -> map of dotted-path overrides deep-merged over the base config at pipeline startup. Keys: dev|test|prod.",
+          "propertyNames": { "enum": ["dev", "test", "prod"] },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "boolean", "integer"] }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "type", "required"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "type": { "enum": ["string", "date", "integer", "number", "boolean"] },
+          "required": { "type": "boolean" },
+          "default": { "description": "Literal value, or the sentinel string 'current_date' for type=date" },
+          "example": { "description": "Example value used by generated tests" },
+          "description": { "type": "string" }
+        }
+      }
+    }
+  }
+}
