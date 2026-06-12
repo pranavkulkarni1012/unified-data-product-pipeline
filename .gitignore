@@ -1,0 +1,20 @@
+# Per-run artifacts (01-04 cleaned up; 06/07 kept locally for audit, not published)
+artifacts/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Terraform local state (remote state is S3 — local state must never be committed)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars        # env tfvars may carry account IDs — deployment-time inputs, not repo content
+
+# Local Claude Code settings (personal overrides; shared settings.json IS committed)
+.claude/settings.local.json
+
+# OS noise
+Thumbs.db
+.DS_Store

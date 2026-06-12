@@ -1,0 +1,210 @@
+# Known-good example config — must always PASS /validate-config.
+# Product: customer_order_360 (see templates/examples/customer_order_360-spec.md)
+product:
+  name: customer_order_360
+  domain: customer
+  owner: data-products-customer@example.com
+  version: "1.0.0"
+  description: >-
+    Monthly unified view of customer order activity: order counts, gross/net revenue and
+    return rate per customer per month.
+  jira_ticket: DATA-512
+  tags: [customer, orders, unified-data-product]
+
+compute:
+  engine: glue
+  glue:
+    glue_version: "5.0"
+    worker_type: G.2X
+    number_of_workers: 10
+    timeout_minutes: 120
+    max_retries: 1
+
+source:
+  type: snowflake
+  connection:
+    account: myorg-prod          # env-specific values overridden in runtime.environments
+    warehouse: WH_DATAMESH_READ
+    role: ROLE_DATAMESH_READ
+    database: DATAMESH
+    schema: CORE
+    auth:
+      method: oauth
+      secret_name: udp/snowflake/oauth-token
+    proxy:
+      host: proxy.example.com
+      port: 8080
+    session_parameters:
+      QUERY_TAG: udp_customer_order_360
+
+query:
+  dialect: snowflake
+  description: One row per active customer per order month with revenue and return metrics.
+  sql: |
+    WITH staging_customers AS (
+        SELECT
+            "customer_id",
+            "customer_segment_cd",
+            "country_cd"
+        FROM "DATAMESH"."CRM_CORE"."CUSTOMER"
+        WHERE "is_active_flg" = 'Y'
+          AND "load_dt" = '${load_date}'
+    ),
+    staging_orders AS (
+        SELECT
+            "order_id",
+            "customer_id",
+            CAST(DATE_TRUNC('MONTH', "order_dt") AS DATE) AS "order_month",
+            "line_amount"
+        FROM "DATAMESH"."SALES_CORE"."ORDERS"
+        WHERE "order_status_cd" <> 'CAN'
+          AND "load_dt" = '${load_date}'
+    ),
+    staging_returns AS (
+        SELECT
+            "order_id",
+            "return_amount"
+        FROM "DATAMESH"."SALES_CORE"."RETURNS"
+        WHERE "load_dt" = '${load_date}'
+    ),
+    curated AS (
+        SELECT
+            c."customer_id",
+            c."customer_segment_cd",
+            c."country_cd",
+            o."order_month",
+            COUNT(DISTINCT o."order_id")            AS "order_count",
+            SUM(o."line_amount")                    AS "gross_revenue",
+            SUM(COALESCE(r."return_amount", 0))     AS "return_amount"
+        FROM staging_customers c
+        INNER JOIN staging_orders o
+            ON o."customer_id" = c."customer_id"
+        LEFT JOIN staging_returns r
+            ON r."order_id" = o."order_id"
+        GROUP BY
+            c."customer_id",
+            c."customer_segment_cd",
+            c."country_cd",
+            o."order_month"
+    )
+    SELECT
+        "customer_id",
+        "customer_segment_cd",
+        "country_cd",
+        "order_month",
+        "order_count",
+        "gross_revenue",
+        "return_amount",
+        "gross_revenue" - "return_amount"                              AS "net_revenue",
+        ROUND("return_amount" / NULLIF("gross_revenue", 0), 4)         AS "return_rate"
+    FROM curated
+
+target:
+  type: iceberg
+  catalog: glue_catalog
+  database: udp_customer
+  table: customer_order_360
+  s3_location: s3://udp-data-prod/customer/customer_order_360/
+  write_mode: merge
+  merge_keys: [customer_id, order_month]
+  partition_by:
+    - column: order_month
+      transform: identity
+  table_properties:
+    format-version: "2"
+    write.parquet.compression-codec: zstd
+    write.target-file-size-bytes: "536870912"
+  schema:
+    columns:
+      - { name: customer_id,         snowflake_type: "NUMBER(38,0)", iceberg_type: "decimal(38,0)", nullable: false, description: "Customer surrogate key" }
+      - { name: customer_segment_cd, snowflake_type: "VARCHAR(10)",  iceberg_type: "string",        nullable: true,  description: "Segment code" }
+      - { name: country_cd,          snowflake_type: "VARCHAR(2)",   iceberg_type: "string",        nullable: true,  description: "ISO country" }
+      - { name: order_month,         snowflake_type: "DATE",         iceberg_type: "date",          nullable: false, description: "Month of order activity" }
+      - { name: order_count,         snowflake_type: "NUMBER(38,0)", iceberg_type: "long",          nullable: true,  description: "Distinct orders" }
+      - { name: gross_revenue,       snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Sum of order line amounts" }
+      - { name: return_amount,       snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Sum of returned amounts" }
+      - { name: net_revenue,         snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Gross minus returns" }
+      - { name: return_rate,         snowflake_type: "NUMBER(38,4)", iceberg_type: "decimal(38,4)", nullable: true,  description: "return_amount / gross_revenue" }
+  snowflake_registration:
+    enabled: true
+    database: DATAMESH
+    schema: UDP_CUSTOMER
+    catalog_integration: GLUE_CATALOG_INT
+    external_volume: UDP_CUSTOMER_VOL
+
+reconciliation:
+  rules:
+    - name: row_count_match
+      type: row_count
+      column: null
+      source_sql: |
+        WITH staging_customers AS (
+            SELECT "customer_id" FROM "DATAMESH"."CRM_CORE"."CUSTOMER"
+            WHERE "is_active_flg" = 'Y' AND "load_dt" = '${load_date}'
+        ),
+        staging_orders AS (
+            SELECT "order_id", "customer_id", CAST(DATE_TRUNC('MONTH', "order_dt") AS DATE) AS "order_month"
+            FROM "DATAMESH"."SALES_CORE"."ORDERS"
+            WHERE "order_status_cd" <> 'CAN' AND "load_dt" = '${load_date}'
+        )
+        SELECT COUNT(*) FROM (
+            SELECT o."customer_id", o."order_month"
+            FROM staging_orders o
+            INNER JOIN staging_customers c ON o."customer_id" = c."customer_id"
+            GROUP BY o."customer_id", o."order_month"
+        )
+      target_filter: null
+      tolerance: { type: absolute, value: 0 }
+    - name: gross_revenue_match
+      type: sum
+      column: gross_revenue
+      source_sql: |
+        SELECT SUM(o."line_amount")
+        FROM "DATAMESH"."SALES_CORE"."ORDERS" o
+        INNER JOIN "DATAMESH"."CRM_CORE"."CUSTOMER" c
+            ON o."customer_id" = c."customer_id" AND c."is_active_flg" = 'Y' AND c."load_dt" = '${load_date}'
+        WHERE o."order_status_cd" <> 'CAN' AND o."load_dt" = '${load_date}'
+      target_filter: null
+      tolerance: { type: percent, value: 0.1 }
+
+data_quality:
+  checks:
+    - { name: key_not_null,    type: not_null, columns: [customer_id, order_month], severity: error }
+    - { name: grain_unique,    type: unique,   columns: [customer_id, order_month], severity: error }
+    - { name: return_rate_sane, type: range,   columns: [return_rate], min: 0, max: 1, severity: warn }
+
+runtime:
+  schedule: cron(0 6 * * ? *)
+  sla_minutes: 60
+  alerting:
+    on_failure: true
+    on_recon_fail: true
+    sns_topic: udp-alerts
+  environments:
+    dev:
+      source.connection.account: myorg-dev
+      source.connection.database: DATAMESH_DEV
+      target.database: udp_customer_dev
+      target.s3_location: s3://udp-data-dev/customer/customer_order_360/
+      compute.glue.number_of_workers: 4
+    test:
+      source.connection.account: myorg-test
+      source.connection.database: DATAMESH_TEST
+      target.database: udp_customer_test
+      target.s3_location: s3://udp-data-test/customer/customer_order_360/
+      compute.glue.number_of_workers: 4
+    prod: {}
+
+parameters:
+  - name: load_date
+    type: date
+    required: false
+    default: current_date
+    example: "2026-06-12"
+    description: Business date to process (filters load_dt on all sources)
+  - name: country_cd
+    type: string
+    required: false
+    default: null
+    example: "DE"
+    description: Optional single-country reprocessing filter (unused unless SQL references it)
