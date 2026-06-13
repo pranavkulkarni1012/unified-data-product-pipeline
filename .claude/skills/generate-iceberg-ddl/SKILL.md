@@ -30,7 +30,9 @@ the `iceberg-ddl-generator` agent (01_glue_database, 02_create_table, 03_snowfla
    (Glue catalog integration vs object-store external volume, refresh, grants).
 4. Generate the package. Order matters: database → table → registration → maintenance.
 5. Cross-checks before finishing (fail loudly, don't emit broken DDL):
-   - column set == config `target.schema.columns` (names, order, types via the mapping);
+   - product column set == config `target.schema.columns` (names, order, types via the mapping);
+     the three reserved `_udp_*` audit columns appended by the writer (per the reference DDL and
+     pipeline-contract R19) are exempt from this equality check;
    - every partition column in the schema; transforms legal for the column type;
    - `'format-version'='2'` present; `LOCATION` matches the env's `s3_location`;
    - Glue table name == Snowflake `CATALOG_TABLE_NAME` == `product.name`.

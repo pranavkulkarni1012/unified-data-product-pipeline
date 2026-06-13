@@ -53,8 +53,9 @@ position (e.g. `'${load_date}'`) or numeric position for numeric types. No other
 parameterized (warn).
 
 **S6 — Determinism & hygiene.** Warn on: nondeterministic functions in output columns
-(`CURRENT_TIMESTAMP` is acceptable only as an explicit audit column like `"processed_ts"`),
-implicit cross joins (comma joins), `NATURAL JOIN`, `ORDER BY` in the final SELECT (target is a
+(`CURRENT_TIMESTAMP`, `SYSDATE`, `UUID_STRING()`, etc.) — audit columns are reserved for the
+pipeline writer (`_udp_run_id` / `_udp_processed_ts` / `_udp_env`, see pipeline-contract R19),
+so the SQL must never emit its own timestamp/audit column; implicit cross joins (comma joins), `NATURAL JOIN`, `ORDER BY` in the final SELECT (target is a
 table — ordering wastes compute), missing `NULLIF` on division, ungrouped non-aggregate columns
 relying on Snowflake's ANY_VALUE behavior.
 

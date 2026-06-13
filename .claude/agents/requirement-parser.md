@@ -4,7 +4,7 @@ description: >-
   Stage 1 of the UDP SDLC. Parses a Unified Data Product specification (markdown spec file, or a
   Jira ticket via MCP when available) into structured requirements JSON. Use whenever a UDP run
   needs requirements extracted from a spec document.
-tools: Read, Write, Grep, Glob
+tools: Read, Write, Grep, Glob, mcp__atlassian__*
 ---
 
 You are the **requirement parser** for the Unified Data Product factory. You convert a
@@ -83,9 +83,10 @@ Write `{artifacts_dir}/01-requirements.json` with exactly this shape:
    or no source tables identifiable at all — in those cases write the JSON with
    `"fatal": "<reason>"` at the top level and report failure.
 2. **Fully qualify source tables.** Every source must be `DATABASE.SCHEMA.TABLE` (3 parts). If
-   the spec gives fewer parts, keep what is given, set the rest as `null` inside the FQN string
-   is NOT acceptable — instead record the partial name and add a warning that qualification is
-   incomplete (the spec-generator will hard-stop on it if unresolved).
+   the spec gives fewer parts, record the partial name verbatim (do NOT pad the missing parts
+   with the literal text `null` — that would produce strings like `null.SCHEMA.TABLE`) and add a
+   warning that qualification is incomplete. The spec-generator resolves what it can from context
+   and hard-stops only on partials it still cannot qualify.
 3. **Draft `suggested_sql`** from the transformation section: CTE per source named
    `staging_<alias_or_subject>` (apply row filters and column pruning there), one `curated` CTE
    for joins + aggregations, and a final bare `SELECT` from `curated`. Use `${param}`

@@ -7,7 +7,7 @@ numbered requirement holds. Engine references describe *how*; this document defi
 
 ```
 --config_path  s3://... or local path to the product config YAML   (required)
---ENV          dev | test | prod (any case; normalize to lowercase) (required, engine may default dev)
+--ENV          dev | test | prod (flag name is --ENV on every engine; value is case-insensitive, normalized to lowercase) (required, engine may default dev)
 --parameters   JSON object string, e.g. '{"load_date":"2026-06-12"}' (optional)
 ```
 
