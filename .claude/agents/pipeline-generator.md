@@ -41,8 +41,9 @@ report it: the fix belongs in the config SQL (stage 2/3), not in code.
      escapes correctly.
    - `test_recon_rules.py` — recon rule shapes valid; source_sql parses as read-only SELECT.
    Tests import from the generic pipeline modules — never duplicate logic into tests.
-5. **Lint loop** — run `flake8` and `bandit` on everything you generated (PowerShell on this
-   machine; use `python -m flake8` / `python -m bandit`). Auto-fix and re-run, max 3 iterations.
+5. **Lint loop** — run `flake8` and `bandit` on everything you generated (invoke them as
+   `python -m flake8` / `python -m bandit` so the commands work on any shell/OS). Auto-fix and
+   re-run, max 3 iterations.
    If tools are not installed, record that they were skipped — do not pip-install into the
    user's environment without being asked.
 6. Copy generated product-level outputs to `{artifacts_dir}/05-code/` for the audit trail.

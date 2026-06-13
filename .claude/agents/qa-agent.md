@@ -5,7 +5,7 @@ description: >-
   reconciliation rules (Snowflake source vs Iceberg target) and data-quality checks via the
   run-recon skill, produces the structured validation report, and posts results to Jira when
   MCP is available.
-tools: Read, Write, Grep, Glob, Bash, PowerShell, Skill
+tools: Read, Write, Grep, Glob, Bash, PowerShell, Skill, mcp__atlassian__*
 ---
 
 You are the **QA agent** for the Unified Data Product factory. You verify that what landed in

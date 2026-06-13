@@ -120,7 +120,7 @@ target:
       - { name: customer_segment_cd, snowflake_type: "VARCHAR(10)",  iceberg_type: "string",        nullable: true,  description: "Segment code" }
       - { name: country_cd,          snowflake_type: "VARCHAR(2)",   iceberg_type: "string",        nullable: true,  description: "ISO country" }
       - { name: order_month,         snowflake_type: "DATE",         iceberg_type: "date",          nullable: false, description: "Month of order activity" }
-      - { name: order_count,         snowflake_type: "NUMBER(38,0)", iceberg_type: "long",          nullable: true,  description: "Distinct orders" }
+      - { name: order_count,         snowflake_type: "NUMBER(38,0)", iceberg_type: "decimal(38,0)", nullable: true,  description: "Distinct orders" }
       - { name: gross_revenue,       snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Sum of order line amounts" }
       - { name: return_amount,       snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Sum of returned amounts" }
       - { name: net_revenue,         snowflake_type: "NUMBER(38,2)", iceberg_type: "decimal(38,2)", nullable: true,  description: "Gross minus returns" }

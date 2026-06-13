@@ -8,7 +8,7 @@ packaging and invocation.
 
 | File | Notes |
 |---|---|
-| `ecs_entrypoint.py` | `argparse`: `--config_path`, `--env` (fallback `ENV` env var), `--parameters` (JSON string). Exit code 0/1 per contract R22 |
+| `ecs_entrypoint.py` | `argparse`: `--config_path`, `--ENV` (fallback `ENV` env var), `--parameters` (JSON string). Exit code 0/1 per contract R22 |
 | `config_loader.py`, `parameter_utils.py`, `snowflake_reader_pandas.py`, `iceberg_writer_pyiceberg.py`, `reconciliation.py`, `data_quality.py`, `run_result.py` | Byte-identical to the Lambda engine modules (shared library by design — divergence is a bug) |
 | `Dockerfile` | `python:3.12-slim` base, non-root user, `requirements.txt` install, `ENTRYPOINT ["python","ecs_entrypoint.py"]` |
 | `requirements.txt` | Same pins as Lambda reference |
