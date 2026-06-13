@@ -7,12 +7,12 @@ Use case: > 100 GB per run, custom Spark configuration, GPU workloads.
 
 | Aspect | EMR |
 |---|---|
-| Entrypoint | `emr_job.py` — plain `SparkSession.builder` (NO GlueContext), `argparse` for `--config_path`, `--env`, `--parameters` (note lowercase `--env` per platform convention for EMR) |
+| Entrypoint | `emr_job.py` — plain `SparkSession.builder` (NO GlueContext), `argparse` for `--config_path`, `--ENV`, `--parameters` (flag name `--ENV`, matching the runtime contract on every engine) |
 | Iceberg jars | `--packages`/`--jars` org.apache.iceberg `iceberg-spark-runtime-3.5_2.12` + `iceberg-aws-bundle`; same `glue_catalog` SparkCatalog conf as Glue (GlueCatalog + S3FileIO) so identifiers stay identical |
 | Snowflake connector | `spark-snowflake` + `snowflake-jdbc` via `--packages`; pin verified-compatible versions at generation time and record in CONTRACT.md |
 | Submission | Step Function `emr-serverless:startJobRun.sync` with `entryPointArguments` carrying the three contract args |
 | Logging | spark log4j JSON + CloudWatch via EMR serverless log config |
-| ENV propagation | `--env` argparse argument (Step Function passes `$.env`) |
+| ENV propagation | `--ENV` argparse argument (Step Function passes `$.env`) |
 
 ## File manifest → `pipelines/generic/emr/`
 

@@ -34,8 +34,9 @@ not do the stages' work yourself.
 
 ## Stage 0 — Initialize
 
-1. Generate `run_id`: `udp-<UTC yyyyMMdd-HHmmss>-<4 hex chars>` (PowerShell:
-   `"udp-" + (Get-Date -AsUTC -Format yyyyMMdd-HHmmss) + "-" + (-join ((48..57)+(97..102) | Get-Random -Count 4 | % {[char]$_}))`).
+1. Generate `run_id`: `udp-<UTC yyyyMMdd-HHmmss>-<4 hex chars>` (use whichever shell the host provides):
+   - PowerShell: `"udp-" + (Get-Date -AsUTC -Format yyyyMMdd-HHmmss) + "-" + (-join ((48..57)+(97..102) | Get-Random -Count 4 | % {[char]$_}))`
+   - Bash: `echo "udp-$(date -u +%Y%m%d-%H%M%S)-$(head -c2 /dev/urandom | xxd -p)"`
 2. Create `artifacts/{run_id}/` and write `00-run-manifest.json`:
    ```json
    {"run_id": "...", "spec_path": "...", "env": "dev", "engine_override": null,

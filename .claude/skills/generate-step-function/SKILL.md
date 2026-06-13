@@ -40,7 +40,7 @@ Catch(*) → NotifyFailure (SNS publish: product, env, run/execution id, error) 
 | Engine | Resource | Key fields |
 |---|---|---|
 | glue | `arn:aws:states:::glue:startJobRun.sync` | `JobName: ${glue_job_name}` (Terraform var); `Arguments: {"--ENV.$": "$.env", "--parameters.$": "States.JsonToString($.parameters)", "--config_path.$": "$.config_path"}` — pass `--config_path` only when non-null (Choice or States.JsonMerge pattern) |
-| emr | `arn:aws:states:::emr-serverless:startJobRun.sync` | entryPointArguments: `["--config_path", ..., "--env.$", "$.env", "--parameters.$", "States.JsonToString($.parameters)"]` |
+| emr | `arn:aws:states:::emr-serverless:startJobRun.sync` | entryPointArguments: `["--config_path", ..., "--ENV.$", "$.env", "--parameters.$", "States.JsonToString($.parameters)"]` |
 | lambda | `arn:aws:states:::lambda:invoke` | Payload passes `config_path`, `env`, `parameters` natively (no JsonToString) |
 | ecs | `arn:aws:states:::ecs:runTask.sync` | containerOverrides command array + `environment: [{Name: "ENV", "Value.$": "$.env"}]` |
 

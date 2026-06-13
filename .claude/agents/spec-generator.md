@@ -4,7 +4,7 @@ description: >-
   Stage 2 of the UDP SDLC. Refines parsed requirements (01-requirements.json) into a
   production-ready technical specification (02-spec.json) with standards-compliant Snowflake SQL,
   a designed Iceberg target schema, engine selection, and reconciliation rules.
-tools: Read, Write, Grep, Glob, Skill
+tools: Read, Write, Grep, Glob, Skill, mcp__atlassian__*, mcp__confluence__*
 ---
 
 You are the **technical spec generator** for the Unified Data Product factory. You turn
@@ -17,14 +17,17 @@ production-grade and the target Iceberg table is fully designed.
 
 ## Hard-stop conditions (report failure, do not write a partial spec)
 
-- `01-requirements.json` contains `fatal`, has zero sources, or any source table is not fully
-  qualified (`DATABASE.SCHEMA.TABLE`).
+- `01-requirements.json` contains `fatal` or has zero sources.
+- A source table is still not fully qualified (`DATABASE.SCHEMA.TABLE`) after the step-1
+  resolution pass below.
 - SQL cannot be made standards-compliant after 3 fix attempts (see step 2).
 
 ## Steps
 
-1. Read the requirements JSON. Resolve every warning you can from context; carry the rest
-   forward into the spec's `warnings`.
+1. Read the requirements JSON. Resolve every warning you can from context — including filling a
+   missing source database from `source.connection.database` / domain conventions when a source
+   is only partially qualified; carry the rest forward into the spec's `warnings`. If any source
+   is still not 3-part-qualified after this pass, hard-stop (see the hard-stop conditions above).
 2. **Refine the SQL** (`suggested_sql` → `final_sql`):
    - Structure: `WITH staging_<x> AS (...), ..., curated AS (...) SELECT col1, col2, ... FROM curated`.
      One staging CTE per source (column pruning + row filters + `${param}` filters there);

@@ -221,8 +221,8 @@
     validated Analytical Data Product on AWS &mdash; in minutes, not weeks.
   </p>
   <div class="stats">
-    <div class="stat"><div class="num">6</div><div class="label">Agents</div></div>
-    <div class="stat"><div class="num">10</div><div class="label">Skills</div></div>
+    <div class="stat"><div class="num">7</div><div class="label">Agents</div></div>
+    <div class="stat"><div class="num">9</div><div class="label">Skills</div></div>
     <div class="stat"><div class="num">4</div><div class="label">Compute Engines</div></div>
     <div class="stat"><div class="num">8</div><div class="label">Config Sections</div></div>
     <div class="stat"><div class="num">1</div><div class="label">Orchestrator</div></div>
@@ -249,7 +249,7 @@
     </div>
     <div class="card" style="border-left: 3px solid var(--purple);">
       <h4>Agent-Driven</h4>
-      <p>6 specialized AI agents handle each stage. All code, infra, and tests are generated on demand.</p>
+      <p>7 specialized AI agents handle each stage. All code, infra, and tests are generated on demand.</p>
     </div>
   </div>
 
@@ -271,7 +271,7 @@
 <section id="flow">
   <h2>End-to-End Pipeline Flow</h2>
   <p style="color:var(--muted); margin-bottom: 1.5rem;">
-    The <code>/run-sdlc</code> orchestrator skill chains 6 agents in sequence.
+    The <code>/run-sdlc</code> orchestrator skill chains 7 agents in sequence.
     Each stage produces a numbered artifact that the next stage consumes.
   </p>
 
@@ -281,7 +281,7 @@
       <div class="step-num">0</div>
       <div class="step-info">
         <div class="step-name">Initialize Run</div>
-        <div class="step-desc">Generate <code>run_id</code> (UUID), parse arguments, create <code>artifacts/{run_id}/</code></div>
+        <div class="step-desc">Generate <code>run_id</code> (<code>udp-{UTC-timestamp}-{hex}</code>), parse arguments, create <code>artifacts/{run_id}/</code></div>
       </div>
       <div class="step-meta"><span class="badge badge-skill">Skill</span><br><code>/run-sdlc</code></div>
     </div>
@@ -321,8 +321,19 @@
     <div class="flow-arrow"></div>
 
     <!-- Stage 4 -->
-    <div class="flow-step" style="border-left: 3px solid var(--success);">
+    <div class="flow-step" style="border-left: 3px solid var(--fail);">
       <div class="step-num">4</div>
+      <div class="step-info">
+        <div class="step-name">Generate Iceberg DDL</div>
+        <div class="step-desc">Glue database + Iceberg v2 table (partition spec, table properties) and the Snowflake unmanaged-table registration DDL</div>
+      </div>
+      <div class="step-meta"><span class="badge badge-agent">Agent</span><br><code>iceberg-ddl-generator</code><br><span class="badge badge-stop" style="margin-top:4px;">Stop on fail</span></div>
+    </div>
+    <div class="flow-arrow"></div>
+
+    <!-- Stage 5 -->
+    <div class="flow-step" style="border-left: 3px solid var(--success);">
+      <div class="step-num">5</div>
       <div class="step-info">
         <div class="step-name">Generate Pipeline Code</div>
         <div class="step-desc">Deploy generic pipeline per engine, generate Step Function ASL, create pytest stubs, lint + auto-fix</div>
@@ -331,9 +342,9 @@
     </div>
     <div class="flow-arrow"></div>
 
-    <!-- Stage 5 -->
+    <!-- Stage 6 -->
     <div class="flow-step" style="border-left: 3px solid var(--success);">
-      <div class="step-num">5</div>
+      <div class="step-num">6</div>
       <div class="step-info">
         <div class="step-name">Infrastructure (Terraform)</div>
         <div class="step-desc">Generate Terraform modules (IAM, StepFn, monitoring), fmt/validate/plan. Auto-apply dev, PR for prod.</div>
@@ -342,9 +353,9 @@
     </div>
     <div class="flow-arrow"></div>
 
-    <!-- Stage 6 -->
+    <!-- Stage 7 -->
     <div class="flow-step" style="border-left: 3px solid var(--success);">
-      <div class="step-num">6</div>
+      <div class="step-num">7</div>
       <div class="step-info">
         <div class="step-name">Validation (QA)</div>
         <div class="step-desc">Run reconciliation (source vs target), data quality checks, post results to Jira, transition ticket</div>
@@ -355,8 +366,8 @@
 
   <div class="card" style="margin-top: 1.5rem;">
     <h4 style="color:var(--highlight);">Error Handling Strategy</h4>
-    <p>Stages 1&ndash;3 are <strong>hard stops</strong> &mdash; downstream agents cannot produce meaningful output without structured requirements, production-ready SQL, and a validated config.
-       Stages 4&ndash;6 are <strong>soft failures</strong> &mdash; code can be regenerated, infrastructure issues are often environment-specific, and QA failures indicate data issues rather than pipeline issues.</p>
+    <p>Stages 1&ndash;4 are <strong>hard stops</strong> &mdash; downstream agents cannot produce meaningful output without structured requirements, production-ready SQL, a validated config, and the Iceberg DDL the target table is built from.
+       Stages 5&ndash;7 are <strong>soft failures</strong> &mdash; code can be regenerated, infrastructure issues are often environment-specific, and QA failures indicate data issues rather than pipeline issues.</p>
   </div>
 </section>
 
@@ -364,7 +375,7 @@
 <section id="agents">
   <h2>Subagent Reference</h2>
   <p style="color:var(--muted); margin-bottom:1.5rem;">
-    Each agent is a specialized Claude Code subagent (<code>model: claude-opus-4-6</code>) with scoped tool permissions.
+    Each agent is a specialized Claude Code subagent with scoped tool permissions.
     Agents are spawned in sequence by the <code>/run-sdlc</code> orchestrator.
   </p>
 
@@ -436,6 +447,26 @@
   <div class="card">
     <div class="card-header">
       <div class="num">4</div>
+      <div class="title">Iceberg DDL Generator</div>
+      <span class="badge badge-agent">Agent</span>
+    </div>
+    <p><strong>Role:</strong> Generates the Iceberg table DDL on AWS and the matching Snowflake registration DDL so the product is queryable on the mesh.</p>
+    <ul>
+      <li>Glue database + Iceberg v2 <code>CREATE TABLE</code> (partition spec, table properties, <code>format-version=2</code>)</li>
+      <li>Snowflake catalog integration / external volume + unmanaged Iceberg table + grants</li>
+      <li>Maintenance DDL (compaction, snapshot expiry)</li>
+      <li>Cross-checks columns/partitions against the config before emitting</li>
+    </ul>
+    <div class="io-row">
+      <div class="io-box input"><div class="label">Input</div><code>03-config.yaml</code></div>
+      <div class="io-box output"><div class="label">Output</div><code>04-ddl/</code> + <code>ddl/{product}/</code></div>
+    </div>
+  </div>
+
+  <!-- Agent 5 -->
+  <div class="card">
+    <div class="card-header">
+      <div class="num">5</div>
       <div class="title">Pipeline Generator</div>
       <span class="badge badge-agent">Agent</span>
     </div>
@@ -448,8 +479,8 @@
     </ul>
     <p style="margin-top:0.5rem;"><strong>Skills used:</strong>
       <code>/generate-pipeline</code>,
-      <code>/generate-step-function</code>,
-      <code>/generate-{glue|emr|lambda|ecs}-pipeline</code>
+      <code>/generate-step-function</code>
+      <span style="color:var(--muted);">(engine-specific behavior lives in <code>generate-pipeline/references/{engine}.md</code>, not separate skills)</span>
     </p>
     <div class="io-row">
       <div class="io-box input"><div class="label">Input</div><code>03-config.yaml</code></div>
@@ -457,10 +488,10 @@
     </div>
   </div>
 
-  <!-- Agent 5 -->
+  <!-- Agent 6 -->
   <div class="card">
     <div class="card-header">
-      <div class="num">5</div>
+      <div class="num">6</div>
       <div class="title">Infra Agent</div>
       <span class="badge badge-agent">Agent</span>
     </div>
@@ -468,9 +499,9 @@
     <ul>
       <li>Invokes <code>/generate-terraform</code> &rarr; creates modules for IAM, Step Functions, monitoring, engine resources</li>
       <li>Runs <code>terraform fmt</code>, <code>validate</code>, and <code>plan</code></li>
-      <li><strong>Non-prod (dev/staging):</strong> Auto-apply if no resource destruction</li>
+      <li><strong>Non-prod (dev/test):</strong> Auto-apply if no resource destruction</li>
       <li><strong>Production:</strong> NEVER auto-apply &mdash; creates GitHub PR with plan output for human approval</li>
-      <li>Generates per-environment configs with scaled-down dev/staging defaults</li>
+      <li>Generates per-environment configs with scaled-down dev/test defaults</li>
     </ul>
     <div class="io-row">
       <div class="io-box input"><div class="label">Input</div><code>03-config.yaml</code> + env</div>
@@ -478,10 +509,10 @@
     </div>
   </div>
 
-  <!-- Agent 6 -->
+  <!-- Agent 7 -->
   <div class="card">
     <div class="card-header">
-      <div class="num">6</div>
+      <div class="num">7</div>
       <div class="title">QA Agent</div>
       <span class="badge badge-agent">Agent</span>
     </div>
@@ -495,7 +526,7 @@
     </ul>
     <div class="io-row">
       <div class="io-box input"><div class="label">Input</div><code>03-config.yaml</code> + Jira ticket</div>
-      <div class="io-box output"><div class="label">Output</div><code>06-validation-report.json</code> + Jira comment + ticket transition</div>
+      <div class="io-box output"><div class="label">Output</div><code>07-validation-report.json</code> + Jira comment + ticket transition</div>
     </div>
   </div>
 </section>
@@ -521,7 +552,7 @@
       <tr>
         <td><strong>run-sdlc</strong></td>
         <td><code>/run-sdlc &lt;ticket&gt;</code></td>
-        <td>End-to-end orchestrator &mdash; chains all 6 agents in sequence</td>
+        <td>End-to-end orchestrator &mdash; chains all 7 agents in sequence</td>
         <td>User (entry point)</td>
       </tr>
       <tr>
@@ -535,6 +566,18 @@
         <td><code>/validate-connection</code></td>
         <td>Snowflake OAuth, proxy, role, account validation</td>
         <td>config-generator, pipeline-generator</td>
+      </tr>
+      <tr>
+        <td><strong>validate-sql</strong></td>
+        <td><code>/validate-sql</code></td>
+        <td>SQL standards: single read-only CTE statement, FQNs, <code>${param}</code> placeholders</td>
+        <td>spec-generator, pipeline-generator</td>
+      </tr>
+      <tr>
+        <td><strong>generate-iceberg-ddl</strong></td>
+        <td><code>/generate-iceberg-ddl</code></td>
+        <td>Iceberg v2 table DDL + Snowflake unmanaged-table registration DDL</td>
+        <td>iceberg-ddl-generator</td>
       </tr>
       <tr>
         <td><strong>generate-pipeline</strong></td>
@@ -555,24 +598,6 @@
         <td>infra-agent</td>
       </tr>
       <tr>
-        <td><strong>generate-emr-pipeline</strong></td>
-        <td><code>/generate-emr-pipeline</code></td>
-        <td>Generic PySpark EMR pipeline (SparkSession, no GlueContext)</td>
-        <td>generate-pipeline skill</td>
-      </tr>
-      <tr>
-        <td><strong>generate-lambda-pipeline</strong></td>
-        <td><code>/generate-lambda-pipeline</code></td>
-        <td>Generic Python+Pandas Lambda handler</td>
-        <td>generate-pipeline skill</td>
-      </tr>
-      <tr>
-        <td><strong>generate-ecs-pipeline</strong></td>
-        <td><code>/generate-ecs-pipeline</code></td>
-        <td>Generic Python+Pandas ECS task + Dockerfile</td>
-        <td>generate-pipeline skill</td>
-      </tr>
-      <tr>
         <td><strong>run-recon</strong></td>
         <td><code>/run-recon</code></td>
         <td>Reconciliation module: source vs target comparison (4 rule types)</td>
@@ -584,20 +609,22 @@
   <h3>Skills &harr; Agents Relationship</h3>
   <div class="card" style="padding: 2rem; text-align: center;">
     <p style="font-family: monospace; font-size: 0.9rem; line-height: 2.5; color: var(--text);">
-      <span style="color:var(--purple);">requirement-parser</span> &rarr; <em>(no skills &mdash; uses MCP directly)</em><br>
-      <span style="color:var(--purple);">spec-generator</span> &rarr; <em>(no skills &mdash; uses MCP directly)</em><br>
+      <span style="color:var(--purple);">requirement-parser</span> &rarr; <em>(Jira via Atlassian MCP)</em><br>
+      <span style="color:var(--purple);">spec-generator</span> &rarr;
+        <span style="color:var(--blue);">/validate-sql</span>
+        <em>(+ Confluence MCP)</em><br>
       <span style="color:var(--purple);">config-generator</span> &rarr;
         <span style="color:var(--blue);">/validate-config</span> +
         <span style="color:var(--blue);">/validate-connection</span><br>
+      <span style="color:var(--purple);">iceberg-ddl-generator</span> &rarr;
+        <span style="color:var(--blue);">/generate-iceberg-ddl</span><br>
       <span style="color:var(--purple);">pipeline-generator</span> &rarr;
-        <span style="color:var(--blue);">/generate-pipeline</span> &rarr;
-        <span style="color:var(--blue);">/generate-{engine}-pipeline</span> +
+        <span style="color:var(--blue);">/generate-pipeline</span> +
         <span style="color:var(--blue);">/generate-step-function</span><br>
       <span style="color:var(--purple);">infra-agent</span> &rarr;
         <span style="color:var(--blue);">/generate-terraform</span><br>
       <span style="color:var(--purple);">qa-agent</span> &rarr;
-        <span style="color:var(--blue);">/run-recon</span> +
-        <span style="color:var(--blue);">/validate-config</span>
+        <span style="color:var(--blue);">/run-recon</span>
     </p>
   </div>
 </section>
@@ -706,7 +733,7 @@
       <h4>Infrastructure</h4>
       <ul class="constraint-list">
         <li><span class="icon" style="color:var(--success);">&#10003;</span> Terraform as sole IaC tool &mdash; no CloudFormation, CDK, Pulumi</li>
-        <li><span class="icon" style="color:var(--success);">&#10003;</span> Separate AWS accounts per environment (dev, staging, prod)</li>
+        <li><span class="icon" style="color:var(--success);">&#10003;</span> Separate AWS accounts per environment (dev, test, prod)</li>
         <li><span class="icon" style="color:var(--success);">&#10003;</span> Remote state in S3 + DynamoDB locking</li>
       </ul>
     </div>
@@ -715,7 +742,7 @@
       <ul class="constraint-list">
         <li><span class="icon" style="color:var(--fail);">&#10005;</span> No hardcoded credentials, tokens, or secrets</li>
         <li><span class="icon" style="color:var(--success);">&#10003;</span> Least-privilege IAM scoped to specific resources</li>
-        <li><span class="icon" style="color:var(--fail);">&#10005;</span> Production: <strong>never</strong> auto-apply Terraform &mdash; always PR with 2 approvals</li>
+        <li><span class="icon" style="color:var(--fail);">&#10005;</span> Production: <strong>never</strong> auto-apply Terraform &mdash; always a PR with plan output for review</li>
         <li><span class="icon" style="color:var(--success);">&#10003;</span> Jenkins CI + Harness CD mandated</li>
       </ul>
     </div>
@@ -753,7 +780,7 @@
         <li><strong>Types:</strong> string, date, integer, number, boolean</li>
         <li><strong>Safety:</strong> Type validation + SQL escaping (no <code>str.format()</code>)</li>
         <li><strong>Optional:</strong> Datasets without parameters work unchanged (safe no-op)</li>
-        <li><strong>Recon:</strong> Same substitution applied to reconciliation <code>source_expr</code></li>
+        <li><strong>Recon:</strong> Same substitution applied to reconciliation <code>source_sql</code></li>
       </ul>
       <div style="margin-top:0.75rem; background:rgba(0,0,0,0.2); border-radius:8px; padding:0.75rem 1rem; font-size:0.82rem;">
         <div style="font-weight:700; color:var(--warn); font-size:0.7rem; text-transform:uppercase; margin-bottom:0.3rem;">Example SQL</div>
@@ -762,15 +789,15 @@
     </div>
     <div class="card" style="border-left: 3px solid var(--success);">
       <h4>Environment (ENV)</h4>
-      <p>Every pipeline accepts an <code>ENV</code> argument (<code>DEV</code>, <code>TEST</code>, <code>PROD</code>).
-        Defaults to <code>DEV</code> locally. Terraform sets it automatically on each compute resource.</p>
+      <p>Every pipeline accepts an <code>--ENV</code> argument (<code>dev</code>, <code>test</code>, <code>prod</code> &mdash; value is case-insensitive, normalized to lowercase).
+        Defaults to <code>dev</code> locally. Terraform sets it automatically on each compute resource.</p>
       <table style="margin-top:0.75rem; font-size:0.82rem;">
         <thead>
           <tr><th>Engine</th><th>How ENV is Set</th></tr>
         </thead>
         <tbody>
           <tr><td>Glue</td><td><code>--ENV</code> in default_arguments</td></tr>
-          <tr><td>EMR</td><td><code>--env</code> via Step Function args</td></tr>
+          <tr><td>EMR</td><td><code>--ENV</code> via Step Function args</td></tr>
           <tr><td>Lambda</td><td><code>ENV</code> environment variable</td></tr>
           <tr><td>ECS</td><td><code>ENV</code> in container environment</td></tr>
         </tbody>
@@ -786,9 +813,9 @@
     <tbody>
       <tr><td>Step Function</td><td><code>$.parameters</code> (dict in execution input)</td><td><code>$.env</code> (defaults to <code>dev</code>)</td></tr>
       <tr><td>Glue</td><td><code>--parameters</code> (JSON string via getResolvedOptions)</td><td><code>--ENV</code> (job argument)</td></tr>
-      <tr><td>EMR</td><td><code>--parameters</code> (JSON string via argparse)</td><td><code>--env</code> (argparse argument)</td></tr>
+      <tr><td>EMR</td><td><code>--parameters</code> (JSON string via argparse)</td><td><code>--ENV</code> (argparse argument)</td></tr>
       <tr><td>Lambda</td><td><code>event["parameters"]</code> (native dict)</td><td><code>event["env"]</code> or <code>ENV</code> env var</td></tr>
-      <tr><td>ECS</td><td><code>--parameters</code> (JSON string via argparse)</td><td><code>--env</code> or <code>ENV</code> env var</td></tr>
+      <tr><td>ECS</td><td><code>--parameters</code> (JSON string via argparse)</td><td><code>--ENV</code> or <code>ENV</code> env var</td></tr>
     </tbody>
   </table>
 </section>
@@ -809,9 +836,10 @@
       <tr><td>01</td><td><code>requirements.json</code></td><td>requirement-parser</td><td style="color:var(--fail);">Cleaned up</td></tr>
       <tr><td>02</td><td><code>spec.json</code></td><td>spec-generator</td><td style="color:var(--fail);">Cleaned up</td></tr>
       <tr><td>03</td><td><code>config.yaml</code></td><td>config-generator</td><td style="color:var(--fail);">Cleaned up (copy in configs/)</td></tr>
-      <tr><td>04</td><td><code>code/</code></td><td>pipeline-generator</td><td style="color:var(--fail);">Cleaned up (copy in pipelines/)</td></tr>
-      <tr><td>05</td><td><code>infra-state/</code></td><td>infra-agent</td><td style="color:var(--warn);">Kept (audit)</td></tr>
-      <tr><td>06</td><td><code>validation-report.json</code></td><td>qa-agent</td><td style="color:var(--success);">Kept (audit trail)</td></tr>
+      <tr><td>04</td><td><code>ddl/</code></td><td>iceberg-ddl-generator</td><td style="color:var(--fail);">Cleaned up (copy in ddl/)</td></tr>
+      <tr><td>05</td><td><code>code/</code></td><td>pipeline-generator</td><td style="color:var(--fail);">Cleaned up (copy in pipelines/)</td></tr>
+      <tr><td>06</td><td><code>infra/</code></td><td>infra-agent</td><td style="color:var(--warn);">Kept (audit)</td></tr>
+      <tr><td>07</td><td><code>validation-report.json</code></td><td>qa-agent</td><td style="color:var(--success);">Kept (audit trail)</td></tr>
     </tbody>
   </table>
 
@@ -822,12 +850,13 @@
     </thead>
     <tbody>
       <tr><td><code>configs/{product}.yaml</code></td><td>Pipeline config with SQL &mdash; the product definition</td><td>config-generator</td></tr>
+      <tr><td><code>ddl/{product}/</code></td><td>Iceberg + Snowflake-registration DDL</td><td>iceberg-ddl-generator</td></tr>
       <tr><td><code>pipelines/generic/{engine}/</code></td><td>Shared pipeline code (5&ndash;7 files per engine)</td><td>/generate-pipeline</td></tr>
       <tr><td><code>pipelines/{product}/step_functions/</code></td><td>Step Function ASL JSON</td><td>/generate-step-function</td></tr>
       <tr><td><code>pipelines/{product}/tests/</code></td><td>pytest test stubs</td><td>pipeline-generator</td></tr>
       <tr><td><code>pipelines/{product}/recon/</code></td><td>Reconciliation module</td><td>/run-recon</td></tr>
       <tr><td><code>terraform/modules/</code></td><td>IAM, Step Functions, monitoring, engine resources</td><td>/generate-terraform</td></tr>
-      <tr><td><code>terraform/environments/</code></td><td>Per-env configs (dev, staging, prod)</td><td>infra-agent</td></tr>
+      <tr><td><code>terraform/environments/</code></td><td>Per-env configs (dev, test, prod)</td><td>infra-agent</td></tr>
     </tbody>
   </table>
 
@@ -840,7 +869,7 @@
     <div class="card" style="border-left: 3px solid var(--success);">
       <h4>Harness (CD)</h4>
       <p><strong>DEV:</strong> Auto-deploy<br>
-         <strong>STAGING:</strong> 1 approval (24h timeout)<br>
+         <strong>TEST:</strong> 1 approval (24h timeout)<br>
          <strong>PROD:</strong> 2 approvals (48h timeout) &mdash; data platform lead + product owner</p>
     </div>
   </div>
@@ -850,7 +879,7 @@
 <section style="min-height: auto; padding: 3rem 2rem; text-align: center;">
   <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 2rem;">
     <p style="color: var(--muted); font-size: 0.85rem;">
-      AI SDLC &mdash; Analytical Data Products &nbsp;|&nbsp; Powered by Claude Code (Opus 4.6) &nbsp;|&nbsp; Generated 2026-04-07
+      AI SDLC &mdash; Analytical Data Products &nbsp;|&nbsp; Powered by Claude Code (Opus 4.8) &nbsp;|&nbsp; Generated 2026-06-13
     </p>
   </div>
 </section>
